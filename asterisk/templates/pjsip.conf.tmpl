@@ -1,0 +1,52 @@
+; Rendered by scripts/render-config.sh -> asterisk/conf/pjsip.conf
+; Inbound-only trunk, IP-auth: Telnyx routes the DID to this box's public IP
+; and we admit INVITEs only from carrier signaling IPs (TRUNK_MATCH).
+; No registration needed. ulaw only per spec (PSTN is 8kHz G.711).
+
+[transport-udp]
+type=transport
+protocol=udp
+bind=0.0.0.0:5060
+
+[trunk]
+type=endpoint
+context=from-trunk
+disallow=all
+allow=ulaw
+direct_media=no
+force_rport=yes
+rtp_symmetric=yes
+dtmf_mode=rfc4733
+
+[trunk-identify]
+type=identify
+endpoint=trunk
+match=${TRUNK_MATCH}
+
+; --- Your softphone (Linphone), registering over a private VPN (WireGuard
+; or Tailscale). Keep public 5060 firewalled to Telnyx's IPs so the
+; registration path is VPN-or-nothing. Strong password on top.
+; ulaw only: caller leg is PSTN ulaw and this image has no opus transcoder.
+[owner]
+type=endpoint
+context=from-owner
+disallow=all
+allow=ulaw
+auth=owner-auth
+aors=owner
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+
+[owner-auth]
+type=auth
+auth_type=userpass
+username=owner
+password=${SOFTPHONE_SIP_PASSWORD}
+
+[owner]
+type=aor
+max_contacts=3
+remove_existing=yes
+qualify_frequency=60

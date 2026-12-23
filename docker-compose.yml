@@ -1,0 +1,207 @@
+# AI call screener.
+# Asterisk runs host-network (simplest RTP on a public server); everything else
+# on an internal bridge. avr-core's AudioSocket is published to 127.0.0.1 only.
+# Teardown: docker compose -p callscreen down
+name: callscreen
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  asterisk:
+    <<: *logging
+    # Upstream image plus distro security fixes that landed after it was built
+    # Rebuild with
+    # `docker compose build --pull asterisk`; never patch the running container.
+    build:
+      context: ./asterisk
+      dockerfile_inline: |
+        FROM agentvoiceresponse/avr-asterisk:1.5.1
+        RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+    image: callscreen-asterisk
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      # host-net service reaches the ntfy container via its localhost publish
+      - NTFY_TOPIC_URL=http://127.0.0.1:8092/callscreen
+      - NTFY_TOKEN=${NTFY_TOKEN:-}
+    volumes:
+      # Full-file mounts over the image's samples (my_*.conf include hooks
+      # unused on purpose — samples + appended includes are harder to reason
+      # about than whole files we own).
+      - ./asterisk/conf/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./asterisk/static/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ./asterisk/conf/manager.conf:/etc/asterisk/manager.conf:ro
+      - ./asterisk/conf/ari.conf:/etc/asterisk/ari.conf:ro
+      - ./asterisk/static/rtp.conf:/etc/asterisk/rtp.conf:ro
+      - ./asterisk/static/http.conf:/etc/asterisk/http.conf:ro
+      - ./asterisk/static/logger.conf:/etc/asterisk/logger.conf:ro
+      # image appends '#include my_queues.conf' to queues.conf; satisfy it
+      - ./asterisk/static/empty.conf:/etc/asterisk/my_queues.conf:ro
+      - ./asterisk/scripts:/etc/asterisk/scripts:ro
+      - ./data/vm:/data/vm
+      - ./data/calls:/data/calls
+      - ./data/sounds:/data/sounds:ro
+      - ./data/log:/data/log
+      # image lacks ca-certificates; HTTPS (ntfy push) fails without this
+      - /etc/ssl/certs:/etc/ssl/certs:ro
+
+  avr-core:
+    <<: *logging
+    # Upstream image plus Debian security fixes that landed after it was built
+    # Rebuild with
+    # `docker compose -p callscreen build --pull avr-core`; never patch the running container.
+    build:
+      context: ./avr-core
+      dockerfile_inline: |
+        FROM agentvoiceresponse/avr-core:1.13.1
+        USER root
+        RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+        # In-range refresh of upstream's own lockfile (axios, undici, brace-expansion...):
+        # stays inside the ranges avr-core declares, so it is what a fresh install would get.
+        RUN cd /usr/src/app && npm audit fix --omit=dev --no-fund && npm cache clean --force \
+         && chown -R node:node /usr/src/app \
+         && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+        USER node
+    image: callscreen-avr-core
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5001:5001"   # AudioSocket, reached by host-net Asterisk
+    environment:
+      - PORT=5001
+      - ASR_URL=http://asr:6010/speech-to-text-stream
+      - LLM_URL=http://screener:6002/prompt-stream
+      - TTS_URL=http://tts:6011/text-to-speech-stream
+      - WEBHOOK_URL=http://screener:6002/avr-webhook
+      - INTERRUPT_LISTENING=false   # keep VAD live during playback = barge-in
+      # greeting moved to the dialplan (per-caller-type Playback of cached TTS)
+    networks: [avr]
+
+  asr:
+    <<: *logging
+    # Whisper connector (asr-whisper/server.js): faster-whisper (e.g.
+    # large-v3-turbo) on a GPU box via the Wyoming protocol (:10300), with the
+    # Vosk service below as a per-utterance fallback.
+    build: ./asr-whisper
+    image: callscreen-asr-whisper
+    restart: unless-stopped
+    environment:
+      - PORT=6010
+      - WYOMING_HOST=${WHISPER_HOST}
+      - WYOMING_PORT=10300
+      - VOSK_URL=http://asr-vosk:6010/speech-to-text-stream
+    networks: [avr]
+
+  asr-vosk:
+    <<: *logging
+    # avr-asr-vosk:1.0.0 + Debian security updates (asr-vosk/Dockerfile)
+    build: ./asr-vosk
+    image: callscreen-asr
+    restart: unless-stopped
+    environment:
+      - PORT=6010
+      - MODEL_PATH=model
+    volumes:
+      - ./models/vosk:/usr/src/app/model:ro
+    networks: [avr]
+
+  screener:
+    <<: *logging
+    build: ./screener
+    image: callscreen-screener
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6002:6002"        # dialplan CURL call-start hook
+    environment:
+      - PORT=6002
+      - OLLAMA_URL=${LLM_BASE_URL}
+      - LLM_MODEL=${LLM_MODEL:-qwen3.5:9b}
+      - OWNER_NAME=${OWNER_NAME:-Alex}
+      - OWNER_PRONOUNS=${OWNER_PRONOUNS:-he/him/his}
+      - BUSINESS_NAME=${BUSINESS_NAME:-}
+      - BUSINESS_DESCRIPTION=${BUSINESS_DESCRIPTION:-}
+      - FAMILY_GROUPS=${FAMILY_GROUPS:-FnF}
+      - LOCAL_TZ=${LOCAL_TZ:-America/New_York}
+      # bridge-net service publishes to the ntfy container directly
+      - NTFY_TOPIC_URL=http://ntfy/callscreen
+      - NTFY_TOKEN=${NTFY_TOKEN:-}
+      - ARI_URL=http://10.213.99.1:8088
+      - ARI_USER=screener
+      - ARI_SECRET=${ARI_SECRET}
+      - AMI_HOST=10.213.99.1
+      - AMI_PORT=5038
+      - AMI_USER=avr
+      - AMI_SECRET=${AMI_SECRET}
+      - MAX_TURNS=6
+      - OPERATOR_BASE=${OPERATOR_BASE:-}   # e.g. https://ntfy.example.com - Take/Hang up buttons; nginx exposes only POST /call/<uuid>/action
+      - WHISPER_HOST=${WHISPER_HOST:-}   # post-call transcription of hang-up messages
+      - CALLLOG_BASE=${CALLLOG_BASE:-}   # e.g. https://ntfy.example.com/calls (empty = no recording links)
+      - CARDDAV_URL=${CARDDAV_URL:-}
+      - CARDDAV_USER=${CARDDAV_USER:-screener}
+      - CARDDAV_PASSWORD=${CARDDAV_PASSWORD:-}
+      - CARDDAV_BOOK=${CARDDAV_BOOK:-contacts}
+      - DID_BUSINESS=${TELNYX_DID_BUSINESS:-}
+    volumes:
+      - ./data/calls:/data/calls
+      - ./data/sounds:/data/sounds
+      - ./config:/config:ro
+    networks: [avr]
+
+  calllog:
+    <<: *logging
+    # Call log + recordings (screener/calllog.py). Loopback only: host nginx
+    # serves it at https://ntfy.example.com/calls/ behind Authentik forward auth.
+    image: callscreen-screener
+    restart: unless-stopped
+    command: ["uvicorn", "calllog:app", "--host", "0.0.0.0", "--port", "6003"]
+    ports:
+      - "127.0.0.1:6003:6003"
+    environment:
+      - ALLOWED_USERS=${CALLLOG_ALLOWED_USERS:-}
+    volumes:
+      - ./data/calls:/data/calls:ro
+      - ./data/vm:/data/vm:ro
+
+  tts:
+    <<: *logging
+    build: ./tts-piper
+    restart: unless-stopped
+    environment:
+      - PORT=6011
+      - PIPER_VOICE=/models/en_US-lessac-medium.onnx
+      - CHATTERBOX_HOST=${CHATTERBOX_HOST:-}
+      - CHATTERBOX_PORT=${CHATTERBOX_PORT:-10200}
+      - CHATTERBOX_VOICE=${CHATTERBOX_VOICE:-default}
+      - OWNER_NAME=${OWNER_NAME:-Alex}
+      - OWNER_PRONOUNS=${OWNER_PRONOUNS:-he/him/his}
+      - BUSINESS_NAME=${BUSINESS_NAME:-}
+    volumes:
+      - ./models/piper:/models:ro
+      - ./config:/config:ro
+      - ./data/tts-cache:/cache
+    networks: [avr]
+
+  ntfy:
+    <<: *logging
+    image: binwiederhier/ntfy:v2.36.0   # note: upgrades may migrate cache.db one-way
+    restart: unless-stopped
+    command: serve
+    ports:
+      - "127.0.0.1:8092:80"        # host nginx fronts this as https://ntfy.example.com
+    volumes:
+      - ./config/ntfy/server.yml:/etc/ntfy/server.yml:ro
+      - ./data/ntfy:/var/lib/ntfy
+    networks: [avr]
+
+networks:
+  avr:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-callscreen
+    ipam:
+      config:
+        - subnet: 10.213.99.0/24   # fixed: UFW rules reference this subnet

@@ -1,0 +1,20 @@
+# Self-hosted ntfy for the call screener.
+# Served by host nginx (config/examples/nginx-ntfy.conf) -> 127.0.0.1:8092.
+base-url: https://ntfy.example.com
+listen-http: ":80"
+behind-proxy: true
+
+# Auth: nothing is readable or writable anonymously. Users (docs/NTFY.md):
+#   you      (admin)  - phone app login
+#   screener (user)   - publish-only token, granted on the callscreen topic
+auth-file: /var/lib/ntfy/user.db
+auth-default-access: deny-all
+enable-login: true
+
+# Message cache (poll/since support) + attachments (voicemail WAVs)
+cache-file: /var/lib/ntfy/cache.db
+cache-duration: 24h
+attachment-cache-dir: /var/lib/ntfy/attachments
+attachment-total-size-limit: 1G
+attachment-file-size-limit: 30M
+attachment-expiry-duration: 24h

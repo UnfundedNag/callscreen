@@ -1,0 +1,40 @@
+{
+  "_doc": [
+    "Per-contact greeting scripts, editable live (re-read each call).",
+    "Groups match vCard CATEGORIES (contact groups in Nextcloud or any CardDAV",
+    "server); first match in this file's order wins; contacts in no listed",
+    "group use 'default'. Multiple templates per group = one picked at random.",
+    "Placeholders: {first} {last} {name} {timeofday} (morning/afternoon/",
+    "evening, LOCAL_TZ), {title_last} ('TITLE Last', e.g. 'Doctor Rivera',",
+    "when the contact's TITLE field is set, else {first}), and {owner} {he}",
+    "{him} {his} from .env. Each unique sentence is synthesized once, then cached.",
+    "'away' (optional): replaces 'groups'/'default' for SAVED CONTACTS while",
+    "today is between 'from' and 'until' inclusive (YYYY-MM-DD); strangers keep",
+    "the normal greeting. 'context' (all contacts) and 'family_context'",
+    "(FAMILY_GROUPS only) are added to the AI's instructions. Rename",
+    "'away_example' to 'away' to use it."
+  ],
+  "groups": {
+    "Work": [
+      "Good {timeofday}, {title_last}. {owner} can't get to the phone right now, but tell me what you need and I'll make sure {he} gets it."
+    ]
+  },
+  "default": [
+    "Hey {first}! {owner} couldn't pick up. I can pass along a message for {him}. Go ahead.",
+    "Good {timeofday}, {first}! {owner} can't grab the phone right now. Tell me what's up and {he}'ll get it right away."
+  ],
+  "away_example": {
+    "from": "2027-07-01",
+    "until": "2027-07-14",
+    "groups": {
+      "FnF": [
+        "Hey {first}! {owner}'s on vacation until July 14th. Leave me a detailed message, take your time, and I'll make sure {he} gets every word."
+      ]
+    },
+    "default": [
+      "Hi {first}. {owner}'s traveling until July 14th. Leave a message and I'll make sure {he} gets it."
+    ],
+    "context": "{owner} is traveling until July 14th and the caller has been told so. Never promise a quick callback. Transfer rules above still apply.",
+    "family_context": "This caller was asked to leave a detailed message, so let them say everything; if they stop after a short sentence, you may ask once if there's anything else they want {owner} to know (action continue) before taking the message."
+  }
+}

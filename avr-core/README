@@ -1,0 +1,1 @@
+Build context for the avr-core service (upstream image + apt upgrade layer, see docker-compose.yml).

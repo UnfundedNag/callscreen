@@ -1,0 +1,3 @@
+# Callers who skip screening and ring your softphone straight away.
+# One number per line, any format - the last 10 digits are matched.
+# Don't add your own cell while testing, or test calls skip the bot.

@@ -1,0 +1,16 @@
+; Rendered by scripts/render-config.sh -> asterisk/conf/manager.conf
+; AMI: loopback only (host networking). Used by avr-ami / screener (Phase 3).
+[general]
+enabled = yes
+; 0.0.0.0 so the screener's bridge subnet can reach it; UFW allows only
+; 10.213.99.0/24, and the user ACL below re-enforces the same.
+bindaddr = 10.213.99.1
+port = 5038
+
+[avr]
+secret = ${AMI_SECRET}
+deny = 0.0.0.0/0.0.0.0
+permit = 127.0.0.1/255.255.255.255
+permit = 10.213.99.0/255.255.255.0
+read = call,system
+write = call

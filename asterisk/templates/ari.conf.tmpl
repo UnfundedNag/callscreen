@@ -1,0 +1,10 @@
+; Rendered by scripts/render-config.sh -> asterisk/conf/ari.conf
+; ARI rides http.conf's 127.0.0.1:8088 bind. Screener channel control (Phase 3).
+[general]
+enabled = yes
+pretty = no
+
+[screener]
+type = user
+read_only = no
+password = ${ARI_SECRET}

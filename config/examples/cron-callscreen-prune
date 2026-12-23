@@ -1,0 +1,3 @@
+# AI call screener: prune call/voicemail recordings after 30 days
+# (JSON transcripts are small and kept; ntfy attachments self-expire).
+30 4 * * * root find /opt/callscreen/data/calls /opt/callscreen/data/vm -name '*.wav' -mtime +30 -delete 2>/dev/null

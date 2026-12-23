@@ -1,0 +1,14 @@
+.env
+data/
+models/
+asterisk/conf/
+*.wav
+*.log
+__pycache__/
+# rollout backups (*.pre-<what>-<date>, *.oldbox)
+*.pre-*
+*.oldbox
+.env*
+!.env.example
+*.key
+*.pem

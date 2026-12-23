@@ -1,0 +1,14 @@
+# Fixed lines pre-rendered through Chatterbox at startup (instant playback).
+# Keep in sync with the LINE_* / GREETING* constants in screener/app.py.
+# {owner} {he} {him} {his} {business} are filled from .env. One line each.
+Hi, you've reached {owner}'s assistant. Who's calling, and what's this about?
+One moment while I connect you.
+{owner} can't take this call right now. Please leave a message after this and {he}'ll get the transcript right away.
+{owner} isn't available to connect right now, but {he}'ll see this immediately. Please leave a short message.
+No thank you. Please remove this number from your list. Goodbye.
+Got it, I'll pass that along right away. Goodbye.
+Thanks. And what is this call regarding?
+Hey! {owner} couldn't pick up. I can pass along a message for {him}. Go ahead.
+Thanks for calling {business}. {owner} can't pick up right now. Who's calling, and what can we help you with?
+One moment, I'm connecting you to {owner}.
+This call is recorded.

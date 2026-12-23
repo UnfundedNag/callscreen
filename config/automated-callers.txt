@@ -1,0 +1,3 @@
+# Saved contacts that are alert systems, not people (exact contact name, one
+# per line), e.g. a paging or emergency-notification service. Always taken as
+# a message, never put through. Re-read on every turn.
